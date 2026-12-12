@@ -1,0 +1,59 @@
+name: Build make.fun assets
+
+"on":
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-assets.yml'
+      - 'tools/**'
+      - 'game/**'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Download make.fun kit and copy vendor file unchanged
+        run: |
+          set -eux
+          curl -fL 'https://make.fun/c/best-maze-game-20261212-1200/kit' -o /tmp/kit.bin
+          file /tmp/kit.bin
+          mkdir -p /tmp/kit vendor
+          unzip -q /tmp/kit.bin -d /tmp/kit || tar -xzf /tmp/kit.bin -C /tmp/kit
+          found=$(find /tmp/kit -path '*/vendor/makefun-game.ts' -print -quit)
+          test -n "$found"
+          cp "$found" vendor/makefun-game.ts
+          sha256sum vendor/makefun-game.ts
+          wc -c -l vendor/makefun-game.ts
+      - name: Render screenshots in Chrome
+        run: |
+          set -eux
+          npm install --no-save puppeteer-core
+          export CHROME_PATH=$(command -v google-chrome || command -v google-chrome-stable || command -v chromium-browser || command -v chromium)
+          test -n "$CHROME_PATH"
+          node tools/make-screenshots.mjs
+          rm -rf node_modules package.json package-lock.json
+          ls -l screenshots
+      - name: Verify main.ts twice with identical output
+        run: |
+          set -eux
+          MAKEFUN_OUTPUT_DIR=/tmp/out1 node main.ts
+          MAKEFUN_OUTPUT_DIR=/tmp/out2 node main.ts
+          diff -r /tmp/out1 /tmp/out2
+          find /tmp/out1 -type f -print -exec wc -c {} \;
+      - name: Commit vendor file and screenshots
+        run: |
+          set -eux
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add vendor/makefun-game.ts screenshots
+          if git diff --cached --quiet; then echo 'No asset changes'; exit 0; fi
+          git commit -m 'Add make.fun vendor library and game screenshots'
+          git push
