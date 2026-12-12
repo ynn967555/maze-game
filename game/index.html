@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neon Cartographer — Maze</title>
+<style>
+  html,body{margin:0;height:100%;background:#050816;overflow:hidden}
+  body{display:grid;place-items:center;font-family:system-ui,sans-serif}
+  canvas{width:min(100vw,177.78vh);height:min(56.25vw,100vh);display:block;cursor:pointer}
+</style>
+</head>
+<body>
+<canvas id="game" width="1280" height="720" aria-label="Neon Cartographer maze game"></canvas>
+<script>
+'use strict';
+const cv=document.getElementById('game'),ctx=cv.getContext('2d');
+const COLS=25,ROWS=17,CELL=32,OX=36,OY=118;
+const DIRS=[[0,-1],[1,0],[0,1],[-1,0]];
+let level=1,seed=20261212,cells=[],player={x:0,y:0},exit={x:COLS-1,y:ROWS-1};
+let shards=[],explored=new Set(),steps=0,found=0,started=performance.now(),finished=0,won=false,message='Collect 3 star shards, then reach the golden gate.';
+let audio=null,holdTimer=null,holdTarget=null;
+const key=(x,y)=>x+','+y;
+function rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function generate(newSeed){
+  seed=newSeed;const rand=rng(seed+level*7919);
+  cells=Array.from({length:ROWS},(_,y)=>Array.from({length:COLS},(_,x)=>({x,y,w:[1,1,1,1],seen:false})));
+  const stack=[cells[0][0]];cells[0][0].seen=true;
+  while(stack.length){const c=stack[stack.length-1];const opts=[];
+    DIRS.forEach(([dx,dy],d)=>{const nx=c.x+dx,ny=c.y+dy;if(nx>=0&&ny>=0&&nx<COLS&&ny<ROWS&&!cells[ny][nx].seen)opts.push([nx,ny,d])});
+    if(!opts.length){stack.pop();continue}
+    const [nx,ny,d]=opts[Math.floor(rand()*opts.length)],n=cells[ny][nx];
+    c.w[d]=0;n.w[(d+2)%4]=0;n.seen=true;stack.push(n);}
+  for(let i=0;i<34;i++){const x=1+Math.floor(rand()*(COLS-2)),y=1+Math.floor(rand()*(ROWS-2)),d=Math.floor(rand()*4);const nx=x+DIRS[d][0],ny=y+DIRS[d][1];cells[y][x].w[d]=0;cells[ny][nx].w[(d+2)%4]=0}
+  player={x:0,y:0};exit={x:COLS-1,y:ROWS-1};shards=[];
+  while(shards.length<3){const x=Math.floor(rand()*COLS),y=Math.floor(rand()*ROWS);
+    if(x+y<12||(x===exit.x&&y===exit.y)||shards.some(s=>Math.abs(s.x-x)+Math.abs(s.y-y)<8))continue;
+    shards.push({x,y,taken:false})}
+  explored=new Set();steps=0;found=0;won=false;finished=0;started=performance.now();
+  message='Collect 3 star shards, then reach the golden gate.';reveal();
+}
+function reveal(){for(let y=player.y-2;y<=player.y+2;y++)for(let x=player.x-2;x<=player.x+2;x++)
+  if(x>=0&&y>=0&&x<COLS&&y<ROWS&&Math.abs(x-player.x)+Math.abs(y-player.y)<=3)explored.add(key(x,y))}
+function beep(f){try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=f;g.gain.setValueAtTime(.06,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.14);o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+.15)}catch(e){}}
+function move(dx,dy){
+  if(won)return false;const d=DIRS.findIndex(v=>v[0]===dx&&v[1]===dy);if(d<0)return false;
+  if(cells[player.y][player.x].w[d]){message='A neon wall blocks that way.';beep(130);return false}
+  player.x+=dx;player.y+=dy;steps++;reveal();beep(340+steps%5*35);
+  const s=shards.find(s=>!s.taken&&s.x===player.x&&s.y===player.y);
+  if(s){s.taken=true;found++;message=found===3?'All shards found — the golden gate is open!':'Star shard '+found+' of 3 found.';beep(880)}
+  if(player.x===exit.x&&player.y===exit.y){
+    if(found===3){won=true;finished=performance.now();message='Gate reached! Press Enter or click Next level.';beep(1180)}
+    else message='The gate is sealed: '+(3-found)+' shard(s) still missing.';}
+  return true;
+}
+function elapsed(){return((won?finished:performance.now())-started)/1000}
+function fmt(t){const m=Math.floor(t/60),s=t-m*60;return String(m).padStart(2,'0')+':'+s.toFixed(1).padStart(4,'0')}
+function rr(x,y,w,h,r,fill,stroke){ctx.beginPath();ctx.roundRect(x,y,w,h,r);if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke()}}
+function text(t,x,y,size,color,align='left',weight=700){ctx.fillStyle=color;ctx.font=weight+' '+size+'px system-ui,sans-serif';ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillText(t,x,y)}
+function draw(){
+  const g=ctx.createLinearGradient(0,0,1280,720);g.addColorStop(0,'#070b24');g.addColorStop(.6,'#0b1233');g.addColorStop(1,'#160b2e');
+  ctx.fillStyle=g;ctx.fillRect(0,0,1280,720);
+  text('NEON CARTOGRAPHER',36,38,34,'#7df9ff');text('Chart the maze. Find the shards. Open the golden gate.',38,74,17,'#c7d2fe','left',500);
+  const pct=Math.round(explored.size/(COLS*ROWS)*100);
+  const hud=[['TIME',fmt(elapsed())],['STEPS',steps],['SHARDS',found+' / 3'],['EXPLORED',pct+'%'],['LEVEL',level]];
+  hud.forEach((h,i)=>{const x=560+i*140;rr(x,20,126,58,12,'rgba(15,23,62,.92)','#3346a8');text(h[0],x+63,37,12,'#93c5fd','center');text(String(h[1]),x+63,61,22,'#ffffff','center')});
+  rr(OX-8,OY-8,COLS*CELL+16,ROWS*CELL+16,16,'#050816','#22d3ee');
+  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){
+    const px=OX+x*CELL,py=OY+y*CELL,known=explored.has(key(x,y));
+    ctx.fillStyle=known?((x+y)%2?'#172554':'#1e2a5a'):'#0a0f2b';ctx.fillRect(px,py,CELL,CELL);
+    if(!known){ctx.fillStyle='rgba(125,249,255,.20)';ctx.beginPath();ctx.arc(px+16,py+16,2,0,7);ctx.fill();continue}
+    ctx.strokeStyle='#67e8f9';ctx.lineWidth=4;ctx.lineCap='round';const w=cells[y][x].w;ctx.beginPath();
+    if(w[0]){ctx.moveTo(px,py);ctx.lineTo(px+CELL,py)}if(w[1]){ctx.moveTo(px+CELL,py);ctx.lineTo(px+CELL,py+CELL)}
+    if(w[2]){ctx.moveTo(px,py+CELL);ctx.lineTo(px+CELL,py+CELL)}if(w[3]){ctx.moveTo(px,py);ctx.lineTo(px,py+CELL)}ctx.stroke();}
+  shards.forEach(s=>{if(s.taken||!explored.has(key(s.x,s.y)))return;const x=OX+s.x*CELL+16,y=OY+s.y*CELL+16;
+    ctx.save();ctx.translate(x,y);ctx.rotate(Math.PI/4);ctx.fillStyle='#fde68a';ctx.shadowColor='#f59e0b';ctx.shadowBlur=16;ctx.fillRect(-8,-8,16,16);ctx.restore()});
+  if(explored.has(key(exit.x,exit.y))){const x=OX+exit.x*CELL+16,y=OY+exit.y*CELL+16;
+    ctx.fillStyle=found===3?'#fbbf24':'#64748b';ctx.shadowColor='#f59e0b';ctx.shadowBlur=found===3?22:4;
+    ctx.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,r=i%2?6:14;ctx[i?'lineTo':'moveTo'](x+Math.cos(a)*r,y+Math.sin(a)*r)}ctx.closePath();ctx.fill();ctx.shadowBlur=0}
+  const px=OX+player.x*CELL+16,py=OY+player.y*CELL+16;
+  ctx.fillStyle='#f472b6';ctx.shadowColor='#ec4899';ctx.shadowBlur=20;ctx.beginPath();ctx.arc(px,py,11,0,7);ctx.fill();ctx.shadowBlur=0;
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(px-3,py-3,3.5,0,7);ctx.fill();
+  const mx=880,my=118,mw=360;rr(mx-12,my-12,mw+24,560,16,'rgba(10,15,43,.94)','#3346a8');
+  text('EXPLORATION MAP',mx,my+8,20,'#7df9ff');text('Fills in as you explore',mx,my+36,14,'#c7d2fe','left',500);
+  const ms=13,mox=mx+12,moy=my+58;ctx.fillStyle='#050816';ctx.fillRect(mox-4,moy-4,COLS*ms+8,ROWS*ms+8);
+  explored.forEach(k=>{const [x,y]=k.split(',').map(Number);ctx.fillStyle='#2563eb';ctx.fillRect(mox+x*ms,moy+y*ms,ms-1,ms-1)});
+  shards.forEach(s=>{if(!s.taken&&explored.has(key(s.x,s.y))){ctx.fillStyle='#fde68a';ctx.fillRect(mox+s.x*ms+3,moy+s.y*ms+3,7,7)}});
+  if(explored.has(key(exit.x,exit.y))){ctx.fillStyle='#fbbf24';ctx.beginPath();ctx.arc(mox+exit.x*ms+6,moy+exit.y*ms+6,6,0,7);ctx.fill()}
+  ctx.fillStyle='#f472b6';ctx.beginPath();ctx.arc(mox+player.x*ms+6,moy+player.y*ms+6,6,0,7);ctx.fill();
+  const dist=Math.abs(exit.x-player.x)+Math.abs(exit.y-player.y);
+  text('Golden gate beacon: '+dist+' cells away',mx,my+316,17,'#fde68a');
+  text(message,mx,my+350,15,'#e0e7ff','left',600);
+  text('Keyboard: WASD / arrow keys',mx,my+392,16,'#c7d2fe','left',500);
+  text('Mouse: click or hold toward a cell',mx,my+420,16,'#c7d2fe','left',500);
+  text('N: new maze    P: save PNG',mx,my+448,16,'#c7d2fe','left',500);
+  rr(mx,my+478,168,46,12,'#0e7490','#67e8f9');text(won?'Next level':'New maze',mx+84,my+501,17,'#fff','center');
+  rr(mx+188,my+478,168,46,12,'#581c87','#c084fc');text('Save PNG',mx+272,my+501,17,'#fff','center');
+  if(won){rr(300,292,560,128,20,'rgba(5,8,22,.94)','#fbbf24');text('LEVEL COMPLETE!',580,330,36,'#fde68a','center');
+    text('Time '+fmt(elapsed())+'  ·  Steps '+steps+'  ·  Explored '+pct+'%',580,374,20,'#fff','center')}
+  requestAnimationFrame(draw);
+}
+function nextOrNew(){if(won)level++;generate(won?seed+level*101:Math.floor(Math.random()*1e9))}
+function savePng(){draw();cv.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='neon-cartographer-level-'+level+'-steps-'+steps+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)},'image/png')}
+function canvasPos(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*1280/r.width,y:(e.clientY-r.top)*720/r.height}}
+function mouseStep(p){
+  if(p.x>=880&&p.x<=1048&&p.y>=596&&p.y<=642){nextOrNew();return}
+  if(p.x>=1068&&p.x<=1236&&p.y>=596&&p.y<=642){savePng();return}
+  const tx=Math.floor((p.x-OX)/CELL),ty=Math.floor((p.y-OY)/CELL);
+  if(tx<0||ty<0||tx>=COLS||ty>=ROWS)return;
+  const dx=Math.sign(tx-player.x),dy=Math.sign(ty-player.y);
+  if(Math.abs(tx-player.x)>=Math.abs(ty-player.y)){if(dx&&move(dx,0))return;if(dy)move(0,dy)}
+  else{if(dy&&move(0,dy))return;if(dx)move(dx,0)}
+}
+cv.addEventListener('mousedown',e=>{holdTarget=canvasPos(e);mouseStep(holdTarget);clearInterval(holdTimer);holdTimer=setInterval(()=>{if(holdTarget)mouseStep(holdTarget)},190)});
+window.addEventListener('mouseup',()=>{holdTarget=null;clearInterval(holdTimer)});
+cv.addEventListener('touchstart',e=>{e.preventDefault();mouseStep(canvasPos(e.touches[0]))},{passive:false});
+window.addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase();const map={arrowup:[0,-1],w:[0,-1],arrowright:[1,0],d:[1,0],arrowdown:[0,1],s:[0,1],arrowleft:[-1,0],a:[-1,0]};
+  if(map[k]){e.preventDefault();move(map[k][0],map[k][1])}
+  else if(k==='n')nextOrNew();else if(k==='p')savePng();else if(k==='enter'&&won)nextOrNew();
+});
+window.NEON_CARTOGRAPHER={move,state:()=>({level,seed,player:{...player},exit:{...exit},shards:shards.map(s=>({...s})),steps,found,explored:[...explored],cells:cells.map(r=>r.map(c=>({x:c.x,y:c.y,w:[...c.w]}))),won,elapsed:elapsed()})};
+generate(seed);draw();
+</script>
+</body>
+</html>
