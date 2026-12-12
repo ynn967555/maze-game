@@ -1,6 +1,15 @@
 # maze-game — Neon Maze Escape
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![HTML5](https://img.shields.io/badge/HTML5-E34F26?logo=html5&logoColor=white)](index.html)
+[![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=black)](index.html)
+
 一款可在浏览器中直接游玩的霓虹风格迷宫小游戏。每次开局都会随机生成一座 15×15 的迷宫，玩家从左上角出发，穿过通道到达右下角的金色星星即可获胜。游戏会记录步数与用时，挑战自己用更少的步数、更短的时间走出迷宫。
+
+## 比赛链接
+
+- 参赛作品仓库：https://github.com/ynn967555/maze-game
+- 游戏入口文件：[index.html](index.html)（下载后用浏览器打开即可游玩）
 
 ## 截图
 
